@@ -19,7 +19,6 @@ package com.google.cloud.alloydb;
 import com.google.common.collect.ImmutableList;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,7 +38,7 @@ class CompositeMetricRecorder implements MetricRecorder {
   private final ImmutableList<MetricRecorder> delegates;
   private final boolean enabled;
   // Keyed by identity, populated only in the constructor, and read-only afterwards.
-  private final Map<MetricRecorder, AtomicBoolean> failureReported;
+  private final IdentityHashMap<MetricRecorder, AtomicBoolean> failureReported;
 
   CompositeMetricRecorder(List<MetricRecorder> delegates) {
     this.delegates = ImmutableList.copyOf(delegates);

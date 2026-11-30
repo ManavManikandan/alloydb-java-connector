@@ -60,10 +60,6 @@
             <!-- A transitive dependency use only in test directly, but can't be marked as test scope. -->
             <ignoredDependency>com.google.auth:google-auth-library-credentials:*</ignoredDependency>
           </ignoredDependencies>
-          <usedDependencies>
-            <!-- This dependency is not used at compile-time. -->
-            <dependency>ch.qos.logback:logback-classic</dependency>
-          </usedDependencies>
         </configuration>
       </plugin>
     </plugins>
@@ -172,6 +168,12 @@
     <dependency>
       <groupId>ch.qos.logback</groupId>
       <artifactId>logback-classic</artifactId>
+      <scope>test</scope>
+    </dependency>
+
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-core</artifactId>
       <scope>test</scope>
     </dependency>
 

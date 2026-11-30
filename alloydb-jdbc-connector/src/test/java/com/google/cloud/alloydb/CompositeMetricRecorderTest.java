@@ -136,8 +136,7 @@ public class CompositeMetricRecorderTest {
 
     // One warning per delegate on its first failure, then debug for every later failure.
     assertThat(levelsLogged())
-        .containsExactly(
-            Level.WARN, Level.WARN, Level.DEBUG, Level.DEBUG, Level.DEBUG, Level.DEBUG)
+        .containsExactly(Level.WARN, Level.WARN, Level.DEBUG, Level.DEBUG, Level.DEBUG, Level.DEBUG)
         .inOrder();
   }
 
