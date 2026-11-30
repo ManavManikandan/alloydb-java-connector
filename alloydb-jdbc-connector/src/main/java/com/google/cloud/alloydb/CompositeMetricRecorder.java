@@ -17,7 +17,10 @@
 package com.google.cloud.alloydb;
 
 import com.google.common.collect.ImmutableList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +29,8 @@ import org.slf4j.LoggerFactory;
  *
  * <p>Delegates are isolated from one another: a delegate that throws is logged and skipped, so a
  * misbehaving export path can neither fail a connection nor stop the other paths from recording.
+ * The first failure of each delegate is logged at warn so a broken export path is visible in
+ * production; later failures of that delegate are logged at debug to avoid flooding the log.
  */
 class CompositeMetricRecorder implements MetricRecorder {
 
@@ -33,9 +38,15 @@ class CompositeMetricRecorder implements MetricRecorder {
 
   private final ImmutableList<MetricRecorder> delegates;
   private final boolean enabled;
+  // Keyed by identity, populated only in the constructor, and read-only afterwards.
+  private final Map<MetricRecorder, AtomicBoolean> failureReported;
 
   CompositeMetricRecorder(List<MetricRecorder> delegates) {
     this.delegates = ImmutableList.copyOf(delegates);
+    this.failureReported = new IdentityHashMap<>();
+    for (MetricRecorder delegate : this.delegates) {
+      this.failureReported.put(delegate, new AtomicBoolean());
+    }
     boolean anyEnabled = false;
     for (MetricRecorder delegate : this.delegates) {
       anyEnabled |= delegate.isEnabled();
@@ -58,7 +69,7 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.shutdown();
       } catch (RuntimeException e) {
-        logFailure("shutdown", e);
+        logFailure(delegate, "shutdown", e);
       }
     }
   }
@@ -69,7 +80,7 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.recordDialCount(attrs);
       } catch (RuntimeException e) {
-        logFailure("recordDialCount", e);
+        logFailure(delegate, "recordDialCount", e);
       }
     }
   }
@@ -80,7 +91,7 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.recordDialLatency(latencyMs);
       } catch (RuntimeException e) {
-        logFailure("recordDialLatency", e);
+        logFailure(delegate, "recordDialLatency", e);
       }
     }
   }
@@ -91,7 +102,7 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.recordOpenConnection(attrs);
       } catch (RuntimeException e) {
-        logFailure("recordOpenConnection", e);
+        logFailure(delegate, "recordOpenConnection", e);
       }
     }
   }
@@ -102,7 +113,7 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.recordClosedConnection(attrs);
       } catch (RuntimeException e) {
-        logFailure("recordClosedConnection", e);
+        logFailure(delegate, "recordClosedConnection", e);
       }
     }
   }
@@ -113,7 +124,7 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.recordBytesRx(count);
       } catch (RuntimeException e) {
-        logFailure("recordBytesRx", e);
+        logFailure(delegate, "recordBytesRx", e);
       }
     }
   }
@@ -124,7 +135,7 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.recordBytesTx(count);
       } catch (RuntimeException e) {
-        logFailure("recordBytesTx", e);
+        logFailure(delegate, "recordBytesTx", e);
       }
     }
   }
@@ -135,12 +146,25 @@ class CompositeMetricRecorder implements MetricRecorder {
       try {
         delegate.recordRefreshCount(attrs);
       } catch (RuntimeException e) {
-        logFailure("recordRefreshCount", e);
+        logFailure(delegate, "recordRefreshCount", e);
       }
     }
   }
 
-  private static void logFailure(String operation, RuntimeException e) {
-    logger.debug(String.format("Metric recorder failed during %s.", operation), e);
+  private void logFailure(MetricRecorder delegate, String operation, RuntimeException e) {
+    if (failureReported.get(delegate).compareAndSet(false, true)) {
+      logger.warn(
+          String.format(
+              "Metric recorder %s failed during %s. Connections are unaffected; further failures"
+                  + " of this recorder are logged at debug.",
+              delegate.getClass().getSimpleName(), operation),
+          e);
+    } else {
+      logger.debug(
+          String.format(
+              "Metric recorder %s failed during %s.",
+              delegate.getClass().getSimpleName(), operation),
+          e);
+    }
   }
 }

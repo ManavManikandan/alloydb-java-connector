@@ -65,6 +65,12 @@ breaking your startup, the connector reads the global only once it is set, or
 when you have enabled `otel.java.global-autoconfigure.enabled`, where reading it
 is what triggers autoconfiguration.
 
+Versions of `opentelemetry-api` that predate `GlobalOpenTelemetry.isSet()`
+give the connector no safe way to tell whether the global is set. On those
+versions the connector reads the global only when autoconfiguration is enabled;
+otherwise global-provider metrics stay off. Upgrade `opentelemetry-api` to get
+them without autoconfiguration.
+
 ### Provider ownership and lifecycle
 
 Your application owns the global provider:
@@ -77,7 +83,9 @@ Your application owns the global provider:
   connection pools are closed, so the final measurements are exported.
 - A provider that throws, or that cannot create the connector's instruments,
   never fails or slows a connection. The connector logs a warning and
-  continues without global-provider metrics.
+  continues without global-provider metrics. If an export path later starts
+  failing while recording, the connector logs its first failure as a warning
+  and later failures of that path at debug.
 
 ### Opting out
 

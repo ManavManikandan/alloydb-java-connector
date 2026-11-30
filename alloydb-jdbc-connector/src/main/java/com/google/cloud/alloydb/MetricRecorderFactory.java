@@ -23,6 +23,7 @@ import io.opentelemetry.sdk.metrics.export.MetricExporter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -174,12 +175,23 @@ class MetricRecorderFactory {
    * which runs on first access by design.
    */
   static MeterProvider globalMeterProvider() {
+    return globalMeterProvider(GlobalOpenTelemetry::isSet);
+  }
+
+  /**
+   * Same as {@link #globalMeterProvider()}, with the {@code isSet} check injected so tests can
+   * simulate an opentelemetry-api version that predates {@link GlobalOpenTelemetry#isSet}.
+   */
+  static MeterProvider globalMeterProvider(BooleanSupplier isGlobalSet) {
     boolean isSet;
     try {
-      isSet = GlobalOpenTelemetry.isSet();
+      isSet = isGlobalSet.getAsBoolean();
     } catch (NoSuchMethodError e) {
-      // Older opentelemetry-api versions lack isSet(). Fall back to the standard lookup.
-      return GlobalOpenTelemetry.getMeterProvider();
+      // Older opentelemetry-api versions lack isSet(), so there is no safe way to tell whether the
+      // application has installed a global yet. Treat it as unset rather than call get*(), which
+      // would install a no-op and make the application's later GlobalOpenTelemetry.set() throw.
+      // Global metrics then work on those versions only when autoconfiguration is opted into.
+      isSet = false;
     }
     if (isSet || isGlobalAutoconfigureEnabled()) {
       return GlobalOpenTelemetry.getMeterProvider();

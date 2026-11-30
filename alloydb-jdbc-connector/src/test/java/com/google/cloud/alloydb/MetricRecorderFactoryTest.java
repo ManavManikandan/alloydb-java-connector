@@ -184,6 +184,33 @@ public class MetricRecorderFactoryTest {
   }
 
   @Test
+  public void testOldApiWithoutIsSetLeavesGlobalUnset() {
+    MeterProvider provider =
+        MetricRecorderFactory.globalMeterProvider(
+            () -> {
+              throw new NoSuchMethodError("GlobalOpenTelemetry.isSet");
+            });
+
+    assertThat(provider).isNull();
+    // The fallback must not install a no-op, or the application's later set() would fail.
+    assertThat(GlobalOpenTelemetry.isSet()).isFalse();
+    GlobalOpenTelemetry.set(OpenTelemetrySdk.builder().build());
+  }
+
+  @Test
+  public void testOldApiWithoutIsSetStillHonorsAutoconfigureOptIn() {
+    System.setProperty(MetricRecorderFactory.GLOBAL_AUTOCONFIGURE_PROPERTY, "true");
+
+    MeterProvider provider =
+        MetricRecorderFactory.globalMeterProvider(
+            () -> {
+              throw new NoSuchMethodError("GlobalOpenTelemetry.isSet");
+            });
+
+    assertThat(provider).isNotNull();
+  }
+
+  @Test
   public void testBrokenMeterProviderReturnsNoGlobalRecorder() {
     MeterProvider broken =
         name -> {

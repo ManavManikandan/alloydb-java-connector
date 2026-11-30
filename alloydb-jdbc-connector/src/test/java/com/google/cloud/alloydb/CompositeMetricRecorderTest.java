@@ -18,11 +18,47 @@ package com.google.cloud.alloydb;
 
 import static com.google.common.truth.Truth.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
+import org.slf4j.LoggerFactory;
 
 public class CompositeMetricRecorderTest {
+
+  private Logger logger;
+  private Level originalLevel;
+  private ListAppender<ILoggingEvent> appender;
+
+  @Before
+  public void captureLogs() {
+    logger = (Logger) LoggerFactory.getLogger(CompositeMetricRecorder.class);
+    originalLevel = logger.getLevel();
+    logger.setLevel(Level.DEBUG);
+    appender = new ListAppender<>();
+    appender.start();
+    logger.addAppender(appender);
+  }
+
+  @After
+  public void restoreLogs() {
+    logger.detachAppender(appender);
+    logger.setLevel(originalLevel);
+  }
+
+  private List<Level> levelsLogged() {
+    List<Level> levels = new ArrayList<>();
+    for (ILoggingEvent event : appender.list) {
+      levels.add(event.getLevel());
+    }
+    return levels;
+  }
 
   private static final List<String> ALL_CALLS =
       Arrays.asList(
@@ -86,5 +122,31 @@ public class CompositeMetricRecorderTest {
             Arrays.asList(new NullMetricRecorder(), new FakeMetricRecorder(false, false)));
 
     assertThat(recorder.isEnabled()).isFalse();
+  }
+
+  @Test
+  public void firstFailurePerDelegateIsWarnAndLaterOnesAreDebug() {
+    FakeMetricRecorder first = new FakeMetricRecorder(true, true);
+    FakeMetricRecorder second = new FakeMetricRecorder(true, true);
+    MetricRecorder recorder = new CompositeMetricRecorder(Arrays.asList(first, second));
+
+    recorder.recordBytesRx(1);
+    recorder.recordBytesRx(2);
+    recorder.recordBytesTx(3);
+
+    // One warning per delegate on its first failure, then debug for every later failure.
+    assertThat(levelsLogged())
+        .containsExactly(
+            Level.WARN, Level.WARN, Level.DEBUG, Level.DEBUG, Level.DEBUG, Level.DEBUG)
+        .inOrder();
+  }
+
+  @Test
+  public void healthyDelegatesLogNothing() {
+    recordEverything(
+        new CompositeMetricRecorder(
+            Arrays.asList(new FakeMetricRecorder(), new FakeMetricRecorder())));
+
+    assertThat(appender.list).isEmpty();
   }
 }
